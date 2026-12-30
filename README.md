@@ -4,11 +4,11 @@ Read Confluence Data Center pages beside a local chat. Share selected text in a 
 
 ## Install locally
 
-1. In **Settings → Extensions**, install `dist/openchamber-confluence/` or `dist/openchamber-confluence.zip`. Approve **service**, the sole requested capability. The panel and service are already bundled. No Confluence CLI, OpenCode plugin or separate server is needed.
+1. In **Settings → Extensions → Browse folder**, select the top-level `openchamber-confluence` folder containing `package.json`, `panel/` and `service/`. Click **Add** and approve **service**, the sole requested capability. A current clone includes both built scripts. No build tools, Confluence CLI, OpenCode plugin or separate server are needed.
 2. In the extension's settings, enter the HTTPS site URL including any context path, for example `https://wiki.example.org/confluence`. Use the canonical address without a page path, query, credentials or fragment. Set **Personal access token** in the secret field. Changes save on blur.
 3. Open **Confluence** in the right rail. Check the URL, click **Connect** and verify the account. The service uses the laptop's network routing and trusted TLS roots. A changed origin or context path requires a new token. For a rotated token use **Settings → Reconnect** in the panel.
 
-On a managed laptop where ZIP installs are disabled, use an administrator-approved folder install if local folders are permitted. If policy restricts local extensions, have the administrator review the package and distribute it through the company's approved extension source. Keep enterprise restrictions in place.
+If you received a packaged build, select `dist/openchamber-confluence/` or `dist/openchamber-confluence.zip`. On a managed laptop where ZIP installs are disabled, use an administrator-approved folder install if local folders are permitted. If policy restricts local extensions, have the administrator review the package and distribute it through the company's approved extension source. Keep enterprise restrictions in place.
 
 ## Read and discuss
 
@@ -42,6 +42,7 @@ OpenChamber stores secret settings in a local user-protected file. The approval 
 
 ### Troubleshooting
 
+- **This panel has no built script:** OpenChamber needs both `panel/main.js` and `service/main.js`. Update your checkout to a revision containing both files and select the folder containing `package.json` again. For a GitHub source ZIP, extract it first.
 - **Cannot connect / redirect:** check the canonical site and context path, VPN and trusted corporate CA. Ask IT to resolve trust or proxy issues. Keep certificate verification enabled.
 - **Invalid token / access denied / missing:** rotate an expired PAT. Check the active account and page, space or attachment permissions on the site. Restricted pages can look missing. Respect rate limits.
 - **Conflict or duplicate title:** reload the destination, check for changes and start a fresh request with the right target or a unique title.
@@ -59,7 +60,7 @@ npm run e2e
 npm run demo
 ```
 
-`npm test` builds and runs fast Node tests, including HTTP tests against the bundled service. `npm run verify` adds TypeScript and SDK checks. `npm run package` builds, validates and zips only the runtime files and README. The source checkout needs no adjacent OpenChamber checkout.
+`npm test` builds and runs fast Node tests, including HTTP tests against the bundled service. After changing the TypeScript, stage the rebuilt `panel/main.js` and `service/main.js` with the source. `npm run verify` checks that Git tracks both bundles and that a rebuild matches the staged files, alongside TypeScript and SDK checks. `npm run package` builds, validates and zips the runtime files, README and third-party notices. The source checkout needs no adjacent OpenChamber checkout.
 
 `setup:e2e` downloads the pinned upstream [2.12.1 verification stand](https://github.com/openchamber/openchamber/blob/v2.12.1/scripts/verify/DOCUMENTATION.md) under `.verify/host`, its frozen dependencies, OpenCode and ripgrep. The stand creates a disposable project, HOME, data folder and Chrome profile, and blocks outbound traffic during scenarios. A synthetic provider records model inputs in memory. An ephemeral Node fixture implements only the used [10.2.19 REST operations](https://developer.atlassian.com/server/confluence/10.2.19.swagger.v3.json) with predefined rendered examples. No Docker, Confluence installation, license, real AI provider, corporate access or user credentials are involved.
 

@@ -30,7 +30,7 @@
     "check": "bun node_modules/@openchamber/sdk/scripts/check-guest.ts .",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/*.test.ts",
-    "verify": "npm run typecheck && npm test && npm run check",
+    "verify": "git ls-files --error-unmatch panel/main.js service/main.js && npm run typecheck && npm test && npm run check && git diff --exit-code --stat -- panel/main.js service/main.js",
     "package": "npm run build && npm run check && node scripts/package.mjs",
     "setup:e2e": "node scripts/setup.mjs",
     "e2e": "npm run package && node scripts/scenario.ts",

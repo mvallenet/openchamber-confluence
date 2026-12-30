@@ -8,7 +8,7 @@ const { name, version, type, description, openchamber } = JSON.parse(readFileSyn
 rmSync(folder, { recursive: true, force: true });
 mkdirSync(folder, { recursive: true });
 writeFileSync(`${folder}/package.json`, JSON.stringify({ name, version, type, description, openchamber }, null, 2) + '\n');
-const files = ['icon.svg', 'README.md', 'panel/index.html', 'panel/style.css', 'panel/main.js', 'service/main.js'];
+const files = ['icon.svg', 'README.md', 'THIRD-PARTY-NOTICES.txt', 'panel/index.html', 'panel/style.css', 'panel/main.js', 'service/main.js'];
 for (const file of files) cpSync(file, `${folder}/${file}`);
 execFileSync('bun', ['node_modules/@openchamber/sdk/scripts/check-guest.ts', folder], { stdio: 'inherit' });
 rmSync(zip, { force: true });
