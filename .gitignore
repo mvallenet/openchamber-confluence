@@ -1,0 +1,7 @@
+node_modules/
+.verify/
+dist/
+panel/main.js
+service/main.js
+test-results/logs/
+test-results/failure.png
