@@ -1,0 +1,29 @@
+{
+  "host": "2.12.1",
+  "chrome": "159.0.8154.113",
+  "node": "v24.16.0",
+  "discarded": {
+    "requests": 40,
+    "writes": 0,
+    "guideVersion": 12
+  },
+  "published": {
+    "requests": 47,
+    "writes": 1,
+    "guideVersion": 13
+  },
+  "conflict": {
+    "requests": 7,
+    "writes": 0,
+    "guideVersion": 13
+  },
+  "largeReviewAndCreation": {
+    "requests": 13,
+    "writes": 1,
+    "guideVersion": 12,
+    "childVersion": 1
+  },
+  "providerRequests": 6,
+  "textReviews": 5,
+  "byteReviews": 1
+}
