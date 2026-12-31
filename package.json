@@ -1,0 +1,49 @@
+{
+  "name": "openchamber-confluence",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Read Confluence Data Center beside chat and review changes before publishing.",
+  "type": "module",
+  "openchamber": {
+    "apiVersion": 1,
+    "engines": { "openchamber": ">=2.11.1" },
+    "contributes": {
+      "panel": { "id": "confluence", "name": "Confluence", "icon": "icon.svg", "entry": "panel/index.html" },
+      "service": { "entry": "service/main.js", "runtime": "host" },
+      "actions": [
+        { "id": "review", "label": "Review in Confluence", "where": "message", "roles": ["assistant"], "mode": "open" }
+      ],
+      "settings": [
+        {
+          "title": "Confluence Data Center",
+          "fields": [
+            { "id": "site", "type": "text", "label": "Site URL", "description": "Include the context path, e.g. https://wiki.example.org/confluence. Changing sites requires a new token." },
+            { "id": "pat", "type": "text", "label": "Personal access token", "secret": true },
+            { "id": "reset-consent", "type": "boolean", "label": "Always confirm annotations and edit requests", "description": "Turn on to forget remembered consent. Add page to chat always uses the preview for confirmation.", "default": false }
+          ]
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "bun node_modules/@openchamber/sdk/scripts/bundle-guest.ts --node service/main.ts service/main.js && bun node_modules/@openchamber/sdk/scripts/bundle-guest.ts panel/main.ts panel/main.js",
+    "check": "bun node_modules/@openchamber/sdk/scripts/check-guest.ts .",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.ts",
+    "verify": "git ls-files --error-unmatch panel/main.js service/main.js && npm run typecheck && npm test && npm run check && git diff --exit-code --stat -- panel/main.js service/main.js",
+    "package": "npm run build && npm run check && node scripts/package.mjs",
+    "setup:e2e": "node scripts/setup.mjs",
+    "e2e": "npm run package && node scripts/scenario.ts",
+    "demo": "npm run package && node scripts/scenario.ts --demo"
+  },
+  "devDependencies": {
+    "@openchamber/sdk": "2.12.1",
+    "@types/node": "24.10.1",
+    "bun": "1.5.0",
+    "parse5": "8.1.1",
+    "playwright-core": "1.66.1",
+    "saxes": "6.0.0",
+    "typescript": "7.1.2"
+  },
+  "allowScripts": { "bun@1.5.0": true }
+}
