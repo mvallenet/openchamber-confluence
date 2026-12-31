@@ -3,12 +3,12 @@
   "chrome": "159.0.8154.113",
   "node": "v24.16.0",
   "discarded": {
-    "requests": 40,
+    "requests": 62,
     "writes": 0,
     "guideVersion": 12
   },
   "published": {
-    "requests": 47,
+    "requests": 70,
     "writes": 1,
     "guideVersion": 13
   },

@@ -48,7 +48,15 @@ try {
   const heading = (name: string) => frame.getByRole('heading', { name, exact: true }).first();
   const tab = (name: string) => frame.getByRole('tab', { name });
   const see = async (text: string) => frame.getByText(text, { exact: true }).first().waitFor();
+  async function dismissInstall() {
+    const dismiss = browser.getByText('Dismiss', { exact: true }).first();
+    if (await dismiss.isVisible()) {
+      await dismiss.click();
+      await dismiss.waitFor({ state: 'hidden' });
+    }
+  }
   async function screenshot(name: string) {
+    await dismissInstall();
     if (['preview', 'original', 'published', 'conflict'].includes(name)) {
       await frame.locator('article img[src^="blob:"]').evaluate(img => (img as HTMLImageElement).decode());
     }
@@ -94,21 +102,73 @@ try {
     await button('Forward').click();
     await heading('Deployment guide').waitFor();
     await button('Search').click();
-    await frame.getByRole('searchbox').fill('guide');
-    await button('Find').click();
     const results = frame.locator('section');
+    const search = frame.getByRole('searchbox');
+    const star = (name: string) => button(`Favorite ${name}`);
+    const toggle = async (name: string, saved: boolean) => {
+      assert.equal(await star(name).getAttribute('aria-pressed'), String(!saved));
+      await star(name).click();
+      await frame.locator(`button[aria-label="Favorite ${name}"][aria-pressed="${saved}"]`).first().waitFor();
+    };
+    await search.fill('Operations');
+    await search.press('Enter');
+    await results.getByRole('button', { name: 'Operations', exact: true }).waitFor();
+    await results.getByText('Load more').click();
+    await button('Operations Europe').waitFor();
+    await search.fill('ops');
+    await button('Find').click();
+    await button('Operations').click();
+    await results.getByRole('button', { name: 'Deployment guide', exact: true }).waitFor();
+    await search.fill('Lab');
+    await button('Find').click();
+    await button('Lab guide').waitFor();
+    await toggle('Lab', true);
+    await checkWidth();
+    await screenshot('search');
+    await search.fill('guide');
+    await button('Find').click();
     await results.getByText('Load more').click();
     await results.getByText('Service guide').waitFor();
-    await frame.locator('main > div > button').filter({ hasText: 'Load more' }).click();
     await frame.getByLabel('Search scope').selectOption('LAB');
     await button('Find').click();
     await results.getByText('Lab guide').waitFor();
     assert.equal(await results.getByText('Deployment guide').count(), 0);
+    assert.equal(await results.getByRole('heading', { name: 'Spaces' }).count(), 0);
     await frame.getByLabel('Search scope').selectOption('OPS');
     await frame.getByRole('searchbox').fill('Deployment guide');
     await button('Find').click();
     await results.getByText('Deployment guide').click();
     await see('Version 12');
+    await toggle('Deployment guide', true);
+    await button('Settings').click();
+    await button('Reconnect').click();
+    await button('Connect').click();
+    await button('Favorites').click();
+    await heading('Favorites').waitFor();
+    assert.equal(await star('Lab').getAttribute('aria-pressed'), 'true');
+    assert.equal(await star('Deployment guide').getAttribute('aria-pressed'), 'true');
+    await button('Lab').click();
+    await button('Repeated headings').waitFor();
+    await checkWidth();
+    await screenshot('favorites');
+    await star('Repeated headings').click();
+    await frame.getByRole('button', { name: 'Repeated headings', exact: true }).nth(1).waitFor();
+    assert.equal(await button('Lab').getAttribute('aria-expanded'), 'true');
+    await star('Repeated headings').last().click();
+    await frame.getByRole('button', { name: 'Repeated headings', exact: true }).nth(1).waitFor({ state: 'hidden' });
+    assert.equal(await star('Repeated headings').getAttribute('aria-pressed'), 'false');
+    await star('Lab').click();
+    await button('Lab').waitFor({ state: 'hidden' });
+    await button('Deployment guide').click();
+    await see('Version 12');
+    await toggle('Deployment guide', false);
+    await button('Favorites').click();
+    await see('Select the star beside a space or page to save it here.');
+    await button('Spaces').click();
+    await button('Deployment guide').click();
+    await see('Version 12');
+    assert.equal(stand.requests.length, 0);
+    assert.equal(sim.writes().length, 0);
   }
   async function draftEdit(create = false, instructions = 'Verify health after rollback.') {
     if (create) {
@@ -164,10 +224,18 @@ try {
     await button('Settings').click();
     await button('Reset sharing consent').click();
     await button('Add page to chat').click();
+    await dialog.getByText(/Your AI provider receives it/).waitFor();
+    await button('Cancel').click();
+    assert.equal(await draft(), notes);
+    await button('Add page to chat').click();
     await frame.getByLabel('Content', { exact: true }).selectOption('0');
+    const shown = await dialog.locator('blockquote').innerText();
+    assert(shown.includes('On-call engineer') && !shown.includes(excluded));
+    await screenshot('share');
     await button('Add to draft').click();
-    await button('Yes').click();
+    await dialog.waitFor({ state: 'hidden' });
     await editor.getByText('On-call engineer', { exact: false }).waitFor();
+    assert((await draftText()).includes('> ' + shown.replaceAll('\n', '\n> ')));
     assert(!(await draft()).includes(excluded));
     await clear();
     await button('Search').click();
@@ -179,7 +247,6 @@ try {
     assert.equal(await content.inputValue(), '0');
     await content.selectOption('page');
     await button('Add to draft').click();
-    await button('Yes').click();
     await see('Added 3 parts to the draft. Review it before sending.');
     // CodeMirror virtualizes long drafts. Use an in-memory copy event, leaving the OS clipboard alone.
     await editor.click();
@@ -213,8 +280,7 @@ try {
     await browser.getByText('Review in Confluence', { exact: true }).last().click();
     await tab('Changes').waitFor();
     await button('Publish').waitFor();
-    const dismiss = browser.getByText('Dismiss', { exact: true }).first();
-    if (await dismiss.isVisible()) await dismiss.click();
+    await dismissInstall();
   }
   async function checkCreation() {
     const first = await draftEdit(true);
@@ -244,8 +310,7 @@ try {
   await rail.click();
   await see(sim.site);
   await button('Connect').press('Enter');
-  const dismiss = browser.getByText('Dismiss', { exact: true }).first();
-  if (await dismiss.isVisible()) await dismiss.click();
+  await dismissInstall();
   await button('Operations').click();
   if (demo) await button('Deployment guide').click();
   else await browse();

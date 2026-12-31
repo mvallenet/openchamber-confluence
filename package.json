@@ -1,6 +1,6 @@
 {
   "name": "openchamber-confluence",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Read Confluence Data Center beside chat and review changes before publishing.",
   "type": "module",
@@ -19,7 +19,7 @@
           "fields": [
             { "id": "site", "type": "text", "label": "Site URL", "description": "Include the context path, e.g. https://wiki.example.org/confluence. Changing sites requires a new token." },
             { "id": "pat", "type": "text", "label": "Personal access token", "secret": true },
-            { "id": "reset-consent", "type": "boolean", "label": "Always ask before sharing", "description": "Turn on to forget remembered consent. Turn off to allow remembering a new choice.", "default": false }
+            { "id": "reset-consent", "type": "boolean", "label": "Always confirm annotations and edit requests", "description": "Turn on to forget remembered consent. Add page to chat always uses the preview for confirmation.", "default": false }
           ]
         }
       ]

@@ -1,14 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Connection, Context, Ref, Review, Target } from '../shared.ts';
+import { favoriteId, type Connection, type Context, type Favorite, type Ref, type Review, type Target } from '../shared.ts';
 import { check, Problem, text } from './errors.ts';
-import { Site, type Snapshot } from './site.ts';
+import { ref, Site, type Snapshot, space } from './site.ts';
 import { candidate, locate, type Range } from './storage.ts';
 
 type Settings = Record<string, string>;
 type State = {
   pins: Record<string, string>;
+  favorites?: Record<string, Connection['favorites']>;
   active?: { id: string; fingerprint: string; user: string; remembered: boolean; recent: Ref[] };
 };
 type Edit = {
@@ -40,8 +41,8 @@ export function operations(dataDir: string, readSettings: () => Promise<Settings
   const state: State = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { pins: {} };
   const snapshots = new Map<string, Snapshot>();
   const edits = new Map<string, Edit>();
-  const save = () => {
-    writeFileSync(file + '.new', JSON.stringify(state), { mode: 0o600 });
+  const save = (next = state) => {
+    writeFileSync(file + '.new', JSON.stringify(next), { mode: 0o600 });
     renameSync(file + '.new', file);
   };
   function clear() {
@@ -86,6 +87,9 @@ export function operations(dataDir: string, readSettings: () => Promise<Settings
     const { site, fingerprint } = client(settings);
     const alwaysAsk = settings['reset-consent'] === 'true';
     const active = state.active;
+    // Display names alone can belong to multiple accounts. In that case also bind to the token.
+    const owner = (user: { key: string; stable: boolean }) =>
+      digest(JSON.stringify([site.url, user.key, user.stable ? null : fingerprint]));
     if (path === '/connect' || path === '/status') {
       if (!active && path !== '/connect') throw new Problem('Confirm the site and connect to Confluence.');
       check(settings.site.trim() === input.site, reconnect);
@@ -93,7 +97,8 @@ export function operations(dataDir: string, readSettings: () => Promise<Settings
         state.pins[fingerprint] = digest(site.url);
         save();
       }
-      const { key, account } = await site.account();
+      const user = await site.account();
+      const { key, account } = user;
       check(client(await readSettings()).fingerprint === fingerprint && state.active === active, reconnect);
       if (!active || active.user !== key) {
         clear();
@@ -101,13 +106,15 @@ export function operations(dataDir: string, readSettings: () => Promise<Settings
         state.active = { id: randomUUID(), fingerprint, user: key, remembered: false, recent: [] };
         save();
       }
-      return { id: state.active!.id, account, site: site.url, recent: state.active!.recent, alwaysAsk } satisfies Connection;
+      const favorites = state.favorites?.[owner(user)] ?? {};
+      return { id: state.active!.id, account, site: site.url, recent: state.active!.recent, favorites, alwaysAsk } satisfies Connection;
     }
     check(active && active.id === input.connection, reconnect);
     const verify = async () => {
       const user = await site.account();
       if (user.key !== active.user && state.active === active) clear();
       check(client(await readSettings()).fingerprint === fingerprint && state.active === active, reconnect);
+      return user;
     };
     const snapshot = () => {
       const snap = snapshots.get(text(input.snapshot));
@@ -116,7 +123,22 @@ export function operations(dataDir: string, readSettings: () => Promise<Settings
     };
     const start = (input.start ?? 0) as number;
     switch (path) {
-      case '/spaces': return site.spaces(start);
+      case '/spaces': return site.spaces(start, input.term === undefined ? undefined : text(input.term, 300).trim());
+      case '/favorite': {
+        exact(input, ['connection', 'item', 'saved']);
+        const item = input.item as Favorite;
+        check(item && typeof item === 'object' && !Array.isArray(item) && typeof input.saved === 'boolean');
+        exact(item, 'key' in item ? ['key', 'name'] : ['id', 'title']);
+        const entry = 'key' in item ? space(item) : ref(item);
+        const user = owner(await verify());
+        const favorites = { ...state.favorites?.[user] };
+        if (input.saved) favorites[favoriteId(entry)] = entry;
+        else delete favorites[favoriteId(entry)];
+        const next = { ...state.favorites, [user]: favorites };
+        save({ ...state, favorites: next });
+        state.favorites = next;
+        return {};
+      }
       case '/roots': return site.roots(text(input.space), start);
       case '/children': return site.children(text(input.parent), start);
       case '/search': return site.search(text(input.term), input.space ? text(input.space) : '', start);

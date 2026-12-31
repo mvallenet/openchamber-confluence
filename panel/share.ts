@@ -33,9 +33,11 @@ async function append(chunks: string[], original: string) {
   await resume();
 }
 
-async function consent(kind: Kind, action: (ctx: Context, original: string) => Promise<void>) {
+async function consent(kind: Kind | 'preview', action: (ctx: Context, original: string) => Promise<void>) {
   const original = scope();
+  const preview = dialog.firstElementChild;
   const result = await call<{ ask: boolean; alwaysAsk: boolean }>('/consent');
+  if (!dialog.open || dialog.firstElementChild !== preview) return;
   ensure(original);
   let busy = false;
   async function yes(remember = false) {
@@ -47,7 +49,7 @@ async function consent(kind: Kind, action: (ctx: Context, original: string) => P
       await action(context(), original);
     } finally { busy = false; }
   }
-  if (!result.ask) return yes();
+  if (kind === 'preview' || !result.ask) return yes();
   const buttons = row(button('No', () => dialog.close()), button('Yes', yes, 'primary'));
   if (!result.alwaysAsk) buttons.append(button("Yes, don't show again", () => yes(true)));
   popup(`Share this ${kind} with your AI provider when you send the message?`,
@@ -90,13 +92,14 @@ export function shareDialog(page: Page, article: HTMLElement, mode: 'share' | 'c
   const whole = el('input');
   whole.type = 'checkbox';
   const extra = field('Include the entire page as context', whole);
+  let shown: ReturnType<typeof selected>;
   const confirm = button('Add to draft', async () => {
-    const { kind, target, reference, passageText, inline } = selected();
+    const { kind, target, reference, passageText, inline } = shown;
     const note = instructions.value.trim();
     if (mode !== 'share' && !note) throw new Error('Enter your note or instructions.');
     if (mode === 'edit' && (!current.sessionId || !current.directory)) throw new Error('Open an existing chat before requesting an edit.');
     if (!choice.value || (!passageText && !target)) throw new Error('Choose a section or page.');
-    await consent(kind, async (ctx, original) => {
+    await consent(mode === 'share' ? 'preview' : kind, async (ctx, original) => {
       let suffix = note ? `My ${mode === 'comment' ? 'note' : 'instructions'}: ${note}` : '';
       if (mode === 'edit' && target) {
         const { requestId } = await call<{ requestId: string }>('/edit', { ...ctx, snapshot: page.snapshot, target });
@@ -136,8 +139,8 @@ export function shareDialog(page: Page, article: HTMLElement, mode: 'share' | 'c
   }
   function update() {
     extra.hidden = choice.value === 'child';
-    const { reference, passageText } = selected();
-    preview.textContent = reference + '\n' + passageText;
+    shown = selected();
+    preview.textContent = shown.reference + '\n' + shown.passageText;
   }
   choice.onchange = update;
   whole.onchange = update;
@@ -147,7 +150,8 @@ export function shareDialog(page: Page, article: HTMLElement, mode: 'share' | 'c
   if (mode !== 'comment') fields.push(field(mode === 'edit' ? 'Target' : 'Content', choice));
   if (mode === 'edit') fields.push(extra);
   fields.push(el('small', 'Shared content'), preview);
-  if (mode !== 'share') fields.push(field(mode === 'edit' ? 'Instructions' : 'Your note', instructions));
+  if (mode === 'share') fields.push(el('small', 'This goes into your draft. Your AI provider receives it when you press Send.'));
+  else fields.push(field(mode === 'edit' ? 'Instructions' : 'Your note', instructions));
   popup(title, ...fields, row(cancel(), confirm));
 }
 

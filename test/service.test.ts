@@ -150,6 +150,59 @@ test('root deployment, spaces, roots, children, ancestors, title lookup and esca
   assert.equal(sim.writes().length, 0);
 });
 
+test('space search matches names and keys beyond the first batch and preserves pagination', async t => {
+  const { call, sim } = await setup(t);
+  const ops = { key: 'OPS', name: 'Operations' };
+  const lab = { key: 'LAB', name: 'Lab' };
+  assert.deepEqual((await call('spaces', { term: 'laB' })).items, [lab]);
+  assert.deepEqual((await call('spaces', { term: 'ops' })).items, [ops]);
+  const first = await call('spaces', { term: 'Oper' });
+  assert.deepEqual(first, { items: [ops], next: 1 });
+  assert.deepEqual(await call('spaces', { term: 'Oper', start: first.next }),
+    { items: [{ key: 'EU', name: 'Operations Europe' }], next: null });
+  assert.deepEqual((await call('spaces', { term: 'a" OR type = page "' })).items, []);
+  await call('spaces', { term: 'x'.repeat(301) }, 400);
+  assert.equal(sim.writes().length, 0);
+});
+
+test('favorites survive reopening, stay local and belong to one site and account', async t => {
+  const { call, connect, restart, sim, settings } = await setup(t);
+  const space = { key: 'OPS', name: 'Operations' };
+  const page = { id: '10', title: 'Deployment guide' };
+  const save = (item: object, saved = true, status = 200) => call('favorite', { item, saved }, status);
+  await save(space);
+  await save(page);
+  await save(page);
+  sim.faults.next = 403;
+  await save(space, false, 403);
+  await save({ ...page, html: 'Private page' }, true, 400);
+  await save({ id: '../other', title: 'Bad' }, true, 400);
+  await save({ key: '..', name: 'Bad' }, true, 400);
+  await restart();
+  assert.deepEqual(Object.values((await connect()).favorites), [space, page]);
+  const account = sim.faults.account;
+  sim.faults.account = 'Sam';
+  await save(page, false, 400);
+  assert.deepEqual((await connect()).favorites, {});
+  sim.faults.account = account;
+  const other = await simulator('');
+  t.after(() => other.close());
+  settings.site = other.site;
+  settings.pat = other.token;
+  assert.deepEqual((await connect()).favorites, {});
+  settings.site = sim.site;
+  settings.pat = sim.token;
+  assert.deepEqual(Object.values((await connect()).favorites), [space, page]);
+  await save(space, false);
+  await restart();
+  assert.deepEqual(Object.values((await connect()).favorites), [page]);
+  sim.pages.delete('10');
+  await call('page', { id: page.id }, 404);
+  await save(page, false);
+  assert.deepEqual((await connect()).favorites, {});
+  assert.equal(sim.writes().length, 0);
+});
+
 test('authorized image bytes are fetched only by reference, with size, MIME, magic and permission checks', async t => {
   const { call, sim } = await setup(t);
   const { snapshot } = await call('page', { id: '10' });

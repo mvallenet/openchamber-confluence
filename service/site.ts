@@ -45,14 +45,15 @@ function format(data: Buffer) {
   return '';
 }
 
-function ref(row: Ref): Ref {
+export function ref(row: Ref): Ref {
   return { id: pageId(row.id), title: text(row.title) };
 }
-function space(row: Space): Space {
+export function space(row: Space): Space {
   return { key: spaceKey(row.key), name: text(row.name) };
 }
+const validKey = (key: string) => /^~?[\w.-]{1,255}$/.test(key) && key !== '.' && key !== '..';
 function spaceKey(key: unknown): string {
-  check(typeof key === 'string' && /^~?[\w.-]{1,255}$/.test(key) && key !== '.' && key !== '..', 'Invalid space key.');
+  check(typeof key === 'string' && validKey(key), 'Invalid space key.');
   return key;
 }
 const quote = (s: string) => `"${s.replace(/["\\]/g, '\\$&').replace(/[\r\n\t]/g, ' ')}"`;
@@ -119,7 +120,8 @@ export class Site {
     const user = await this.#api('/user/current');
     check(user?.type === 'known', 'Sign in with a valid personal access token.');
     // The 10.2.19 Person schema guarantees no userKey; the connection is also bound to the PAT.
-    return { key: text(user.userKey || user.username || user.displayName), account: text(user.displayName || user.username) };
+    const identity = user.userKey || user.username;
+    return { key: text(identity || user.displayName), account: text(user.displayName || user.username), stable: !!identity };
   }
 
   async #batch<T>(path: string, query: Record<string, string>, start: number, map: (r: never) => T): Promise<Batch<T>> {
@@ -129,8 +131,16 @@ export class Site {
     const items: T[] = data.results.map(map);
     return { items, next: data._links?.next && items.length ? start + items.length : null };
   }
-  spaces(start: number) {
-    return this.#batch('/space', { status: 'current' }, start, space);
+  spaces(start: number, term?: string) {
+    if (!term) return this.#batch('/space', { status: 'current' }, start, space);
+    const name = /^[\p{L}\d]+$/u.test(term) ? term + '*' : term;
+    const key = validKey(term) ? ` OR space.key = ${quote(term.toUpperCase())}` : '';
+    const cql = `type = space AND (space.title ~ ${quote(name)}${key})`;
+    return this.#batch('/search', { cql, expand: 'space' }, start, (row: { space?: Space; entity?: Space }) => {
+      const match = row.space ?? row.entity;
+      check(match, invalid);
+      return space(match);
+    });
   }
   roots(key: string, start: number) {
     return this.#batch(`/space/${encodeURIComponent(spaceKey(key))}/content/page`, { depth: 'root' }, start, ref);

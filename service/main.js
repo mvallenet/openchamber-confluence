@@ -1983,6 +1983,7 @@ var QUOTA_PROVIDER_IDLE_MS = 10 * 60000;
 var SURFACE_CONTROLLERS = ["none", "agent", "user"];
 var CONTROLLERS = new Set(SURFACE_CONTROLLERS);
 // shared.ts
+var favoriteId = (item) => "key" in item ? `space:${item.key}` : `page:${item.id}`;
 var MAX_INPUT = 850000;
 
 // service/errors.ts
@@ -10527,8 +10528,9 @@ function ref(row) {
 function space(row) {
   return { key: spaceKey(row.key), name: text(row.name) };
 }
+var validKey = (key) => /^~?[\w.-]{1,255}$/.test(key) && key !== "." && key !== "..";
 function spaceKey(key) {
-  check(typeof key === "string" && /^~?[\w.-]{1,255}$/.test(key) && key !== "." && key !== "..", "Invalid space key.");
+  check(typeof key === "string" && validKey(key), "Invalid space key.");
   return key;
 }
 var quote = (s) => `"${s.replace(/["\\]/g, "\\$&").replace(/[\r\n\t]/g, " ")}"`;
@@ -10604,7 +10606,8 @@ class Site {
   async account() {
     const user = await this.#api("/user/current");
     check(user?.type === "known", "Sign in with a valid personal access token.");
-    return { key: text(user.userKey || user.username || user.displayName), account: text(user.displayName || user.username) };
+    const identity = user.userKey || user.username;
+    return { key: text(identity || user.displayName), account: text(user.displayName || user.username), stable: !!identity };
   }
   async #batch(path, query, start, map) {
     check(Number.isSafeInteger(start) && start >= 0);
@@ -10613,8 +10616,17 @@ class Site {
     const items = data.results.map(map);
     return { items, next: data._links?.next && items.length ? start + items.length : null };
   }
-  spaces(start) {
-    return this.#batch("/space", { status: "current" }, start, space);
+  spaces(start, term) {
+    if (!term)
+      return this.#batch("/space", { status: "current" }, start, space);
+    const name = /^[\p{L}\d]+$/u.test(term) ? term + "*" : term;
+    const key = validKey(term) ? ` OR space.key = ${quote(term.toUpperCase())}` : "";
+    const cql = `type = space AND (space.title ~ ${quote(name)}${key})`;
+    return this.#batch("/search", { cql, expand: "space" }, start, (row) => {
+      const match = row.space ?? row.entity;
+      check(match, invalid);
+      return space(match);
+    });
   }
   roots(key, start) {
     return this.#batch(`/space/${encodeURIComponent(spaceKey(key))}/content/page`, { depth: "root" }, start, ref);
@@ -10942,8 +10954,8 @@ function operations(dataDir, readSettings) {
   const state = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { pins: {} };
   const snapshots = new Map;
   const edits = new Map;
-  const save = () => {
-    writeFileSync(file + ".new", JSON.stringify(state), { mode: 384 });
+  const save = (next = state) => {
+    writeFileSync(file + ".new", JSON.stringify(next), { mode: 384 });
     renameSync(file + ".new", file);
   };
   function clear() {
@@ -10993,6 +11005,7 @@ function operations(dataDir, readSettings) {
     const { site, fingerprint } = client(settings);
     const alwaysAsk = settings["reset-consent"] === "true";
     const active = state.active;
+    const owner = (user) => digest(JSON.stringify([site.url, user.key, user.stable ? null : fingerprint]));
     if (path === "/connect" || path === "/status") {
       if (!active && path !== "/connect")
         throw new Problem("Confirm the site and connect to Confluence.");
@@ -11001,7 +11014,8 @@ function operations(dataDir, readSettings) {
         state.pins[fingerprint] = digest(site.url);
         save();
       }
-      const { key, account } = await site.account();
+      const user = await site.account();
+      const { key, account } = user;
       check(client(await readSettings()).fingerprint === fingerprint && state.active === active, reconnect);
       if (!active || active.user !== key) {
         clear();
@@ -11010,7 +11024,8 @@ function operations(dataDir, readSettings) {
         state.active = { id: randomUUID2(), fingerprint, user: key, remembered: false, recent: [] };
         save();
       }
-      return { id: state.active.id, account, site: site.url, recent: state.active.recent, alwaysAsk };
+      const favorites = state.favorites?.[owner(user)] ?? {};
+      return { id: state.active.id, account, site: site.url, recent: state.active.recent, favorites, alwaysAsk };
     }
     check(active && active.id === input.connection, reconnect);
     const verify = async () => {
@@ -11018,6 +11033,7 @@ function operations(dataDir, readSettings) {
       if (user.key !== active.user && state.active === active)
         clear();
       check(client(await readSettings()).fingerprint === fingerprint && state.active === active, reconnect);
+      return user;
     };
     const snapshot = () => {
       const snap = snapshots.get(text(input.snapshot));
@@ -11027,7 +11043,24 @@ function operations(dataDir, readSettings) {
     const start = input.start ?? 0;
     switch (path) {
       case "/spaces":
-        return site.spaces(start);
+        return site.spaces(start, input.term === undefined ? undefined : text(input.term, 300).trim());
+      case "/favorite": {
+        exact(input, ["connection", "item", "saved"]);
+        const item = input.item;
+        check(item && typeof item === "object" && !Array.isArray(item) && typeof input.saved === "boolean");
+        exact(item, "key" in item ? ["key", "name"] : ["id", "title"]);
+        const entry = "key" in item ? space(item) : ref(item);
+        const user = owner(await verify());
+        const favorites = { ...state.favorites?.[user] };
+        if (input.saved)
+          favorites[favoriteId(entry)] = entry;
+        else
+          delete favorites[favoriteId(entry)];
+        const next = { ...state.favorites, [user]: favorites };
+        save({ ...state, favorites: next });
+        state.favorites = next;
+        return {};
+      }
       case "/roots":
         return site.roots(text(input.space), start);
       case "/children":

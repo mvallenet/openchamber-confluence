@@ -41,7 +41,11 @@ nav button { padding: 4px 7px }
 .tree .tree .tree { padding-left: 5px; margin-left: 4px }
 .tree:empty { display: none }
 .item { display: flex; align-items: start; gap: 2px; margin: 2px 0 }
-.item button:last-child { flex: 1; text-align: left }
+.item .wide { flex: 1; min-width: 0 }
+.star, .crumbs .star { flex: none; font-size: 18px; line-height: 1; padding: 4px 6px; color: var(--oc-muted) }
+.star[aria-pressed="true"] { color: var(--oc-primary-text) }
+.favorites:has(.star) > p, .favorites section:has(> h2:only-child) { display: none }
+.item small { font-size: .86em; margin-left: .3em }
 .toggle { width: 25px; flex-shrink: 0 }
 .wide { width: 100%; display: block }
 .tabs { border-bottom: 1px solid var(--oc-border); gap: 0; margin-bottom: 12px; position: sticky; top: -14px; z-index: 1; background: var(--oc-bg) }
@@ -81,7 +85,9 @@ textarea { min-height: 5.5em; resize: vertical }
 dialog .row { justify-content: flex-end; margin-top: 14px }
 dialog blockquote { max-height: 28vh; overflow: auto; font-size: .96em }
 #selection { position: fixed; z-index: 2; padding: 4px; max-width: calc(100vw - 12px) }
-@media (max-width: 335px) {
+@media (max-width: 360px) {
+  nav { padding-inline: 5px; gap: 0 }
+  nav button { padding-inline: 4px; font-size: .94em }
   main, footer { padding-inline: 8px }
   button, .tabs button { padding-inline: 5px }
   footer { gap: 4px }

@@ -20,7 +20,7 @@ const macro = '<ac:structured-macro ac:name="team-calendar" ac:macro-id="protect
 const intro = '<h2>Release window</h2>' + table + '<h2>Rollback</h2>';
 export const guide = intro + original + '\n<ac:image><ri:attachment ri:filename="pipeline.png" /></ac:image>' + macro +
   `<h2>Private notes</h2><p><ac:inline-comment-marker ac:ref="protect">${excluded}</ac:inline-comment-marker></p>`;
-const spaces = [{ key: 'OPS', name: 'Operations' }, { key: 'LAB', name: 'Lab' }];
+const spaces = [{ key: 'OPS', name: 'Operations' }, { key: 'LAB', name: 'Lab' }, { key: 'EU', name: 'Operations Europe' }];
 type RecordPage = { id: string; title: string; space: string; parent: string; version: number; storage: string; view: string };
 type Recorded = { method: string; path: string; query: Record<string, string>; body: string };
 const png = readFileSync(new URL('./pipeline.png', import.meta.url));
@@ -99,6 +99,14 @@ export async function simulator(context = '/confluence') {
     if (method === 'GET') {
       if (api === '/user/current') return send(200, { type: 'known', userKey: faults.account, displayName: faults.account });
       if (api === '/space') return batch(spaces);
+      if (api === '/search' && query.expand === 'space') {
+        const cql = /^type = space AND \(space\.title ~ "((?:[^"\\]|\\.)*)"(?: OR space\.key = "([~\w.-]+)")?\)$/.exec(query.cql);
+        if (!cql) return send(400);
+        const term = cql[1].replace(/\\(.)/g, '$1').toLowerCase();
+        return batch(spaces.filter(s => s.key === cql[2] || (term.endsWith('*')
+          ? s.name.toLowerCase().startsWith(term.slice(0, -1)) : s.name.toLowerCase() === term))
+          .map(s => s.key === 'LAB' ? { entity: s } : { space: s }));
+      }
       if (id) return page && query.status === 'current' ? send(200, full(page)) : send(404);
       const roots = /^\/space\/([^/]+)\/content\/page$/.exec(api);
       if (roots && query.depth === 'root') return batch(all.filter(p => p.space === roots[1] && !p.parent).map(ref));

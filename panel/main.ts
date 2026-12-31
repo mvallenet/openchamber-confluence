@@ -1,6 +1,6 @@
 import { isGuestMessageItem, type GuestItem } from '@openchamber/sdk';
 import { applyHostReady } from '@openchamber/sdk/ui';
-import type { Batch, Connection, Page, Ref, Review, Space } from '../shared.ts';
+import { favoriteId, type Batch, type Connection, type Favorite, type Page, type Ref, type Review, type Space } from '../shared.ts';
 import { parseReply } from './chat.ts';
 import { showReview } from './review.ts';
 import { capture, shareDialog } from './share.ts';
@@ -27,7 +27,8 @@ function navigate() {
   forward.disabled = position >= history.length - 1;
   back.setAttribute('aria-label', 'Back');
   forward.setAttribute('aria-label', 'Forward');
-  nav.replaceChildren(back, forward, button('Spaces', browse), button('Search', () => browse(true)), button('Settings', settings, 'end'));
+  nav.replaceChildren(back, forward, button('Spaces', browse), button('Favorites', favorites),
+    button('Search', () => browse(true)), button('Settings', settings, 'end'));
 }
 
 function settings() {
@@ -37,7 +38,7 @@ function settings() {
     row(button('Reconnect', () => setup()), button('Reset sharing consent', async () => {
       await call('/consent', { remember: false });
       dialog.close();
-      notice('Sharing consent reset. You will be asked again.');
+      notice('You will be asked again for annotations and edit requests.');
     }), button('Close', () => dialog.close())));
 }
 
@@ -92,26 +93,84 @@ function list<T>(box: HTMLElement, path: string, args: object, render: (item: T)
   }
   return load(0);
 }
-const link = (p: Ref) => button(p.title, () => open({ id: p.id }), 'plain wide');
-function branch(item: Space | Ref): HTMLElement {
+function star(item: Favorite) {
+  const c = current.connection!;
+  const id = favoriteId(item);
+  const name = 'key' in item ? item.name : item.title;
+  const b = button('', async () => {
+    const saved = !c.favorites[id];
+    await call('/favorite', { item, saved });
+    if (saved) c.favorites[id] = item;
+    else delete c.favorites[id];
+    for (const other of main.querySelectorAll<HTMLButtonElement>('.star')) {
+      if (other.dataset.favorite === id) update(other);
+    }
+    updateFavorites(item, saved);
+  }, 'plain star');
+  function update(control: HTMLButtonElement) {
+    const saved = !!c.favorites[id];
+    control.textContent = saved ? '★' : '☆';
+    control.title = saved ? `Remove ${name} from favorites` : `Add ${name} to favorites`;
+    control.setAttribute('aria-pressed', String(saved));
+  }
+  b.dataset.favorite = id;
+  b.setAttribute('aria-label', `Favorite ${name}`);
+  update(b);
+  return b;
+}
+
+function favorites() {
+  navigate();
+  const list = el('div', '', 'favorites');
+  list.append(el('p', 'Select the star beside a space or page to save it here.', 'muted'));
+  for (const title of ['Spaces', 'Pages']) {
+    const group = el('section', '', title.toLowerCase());
+    group.append(el('h2', title));
+    list.append(group);
+  }
+  main.append(el('h1', 'Favorites'), list);
+  for (const item of Object.values(current.connection!.favorites)) updateFavorites(item, true);
+}
+
+// Keep expanded spaces open when a child page is starred.
+function updateFavorites(item: Favorite, saved: boolean) {
+  const group = main.querySelector('key' in item ? '.favorites .spaces' : '.favorites .pages');
+  if (!group) return;
+  const id = favoriteId(item);
+  const existing = document.getElementById(id);
+  if (!saved) existing?.remove();
+  else if (!existing) {
+    const entry = 'key' in item ? branch(item) : link(item);
+    entry.id = id;
+    group.append(entry);
+  }
+}
+
+function link(p: Ref) {
+  const item = el('div', '', 'item');
+  item.append(button(p.title, () => open({ id: p.id }), 'plain wide'), star(p));
+  return item;
+}
+function branch(item: Favorite): HTMLElement {
   const space = 'key' in item;
   const box = el('div');
   const children = el('div', '', 'tree');
   children.hidden = true;
   const name = space ? item.name : item.title;
-  const toggle = button(space ? `›  ${name}` : '›', async () => {
+  const toggle = button('›', async () => {
     children.hidden = !children.hidden;
     toggle.setAttribute('aria-expanded', String(!children.hidden));
-    toggle.textContent = (children.hidden ? '›' : '⌄') + (space ? `  ${name}` : '');
+    toggle.firstChild!.textContent = children.hidden ? '›' : '⌄';
     if (children.hidden || children.childElementCount) return;
     if (space) await list<Ref>(children, '/roots', { space: item.key }, branch);
     else await list<Ref>(children, '/children', { parent: item.id }, branch);
   }, space ? 'plain wide' : 'plain toggle');
+  if (space) toggle.append(`  ${name} `, el('small', item.key));
   toggle.setAttribute('aria-expanded', 'false');
   toggle.setAttribute('aria-label', space ? name : `Children of ${name}`);
-  const itemRow = el('div', '', 'item');
-  itemRow.append(toggle);
-  if (!space) itemRow.append(link(item));
+  const itemRow = space ? el('div', '', 'item') : link(item);
+  itemRow.prepend(toggle);
+  if (space) itemRow.append(star(item));
   box.append(itemRow, children);
   return box;
 }
@@ -121,32 +180,56 @@ function browse(focus = false) {
   const search = el('input');
   search.type = 'search';
   search.maxLength = 300;
-  search.placeholder = 'Search pages';
+  search.placeholder = 'Search spaces and pages';
   search.setAttribute('aria-label', search.placeholder);
   const spaces = el('select');
   spaces.setAttribute('aria-label', 'Search scope');
   spaces.add(new Option('All spaces', ''));
-  const hits = el('div');
+  function addSpace(s: Space) {
+    if (![...spaces.options].some(o => o.value === s.key)) spaces.add(new Option(s.name, s.key));
+  }
+  function showSpace(s: Space) {
+    addSpace(s);
+    return branch(s);
+  }
+  for (const item of Object.values(c.favorites)) if ('key' in item) addSpace(item);
+  const home = el('div');
   const results = el('section');
   results.hidden = true;
-  results.append(el('h2', 'Search results'), hits);
-  const run = () => {
-    hits.replaceChildren();
-    results.hidden = !search.value.trim();
-    if (!results.hidden) return list<Ref>(hits, '/search', { term: search.value.trim(), space: spaces.value }, link);
+  const clear = () => {
+    results.replaceChildren();
+    results.hidden = true;
+    home.hidden = false;
+  };
+  const run = async () => {
+    const term = search.value.trim();
+    clear();
+    if (!term) return;
+    home.hidden = true;
+    results.hidden = false;
+    const pages = el('div');
+    if (!spaces.value) {
+      const matches = el('div');
+      results.append(el('h2', 'Spaces'), matches);
+      void list<Space>(matches, '/spaces', { term }, showSpace);
+    }
+    results.append(el('h2', 'Pages'), pages);
+    await list<Ref>(pages, '/search', { term, space: spaces.value }, link);
   };
   search.onkeydown = event => { if (event.key === 'Enter') void run(); };
-  search.oninput = () => { if (!search.value) void run(); };
+  search.oninput = clear;
+  spaces.onchange = () => {
+    search.placeholder = spaces.value ? 'Search pages in this space' : 'Search spaces and pages';
+    search.setAttribute('aria-label', search.placeholder);
+    clear();
+  };
   const form = row(search, spaces, button('Find', run));
   form.classList.add('search');
-  main.append(form, results);
-  if (c.recent.length) main.append(el('h2', 'Recent pages'), ...c.recent.map(link));
+  main.append(form, results, home);
+  if (c.recent.length) home.append(el('h2', 'Recent pages'), ...c.recent.map(link));
   const tree = el('div');
-  main.append(el('h2', 'Spaces'), tree, el('p', c.account, 'meta'));
-  void list<Space>(tree, '/spaces', {}, s => {
-    if (![...spaces.options].some(o => o.value === s.key)) spaces.add(new Option(s.name, s.key));
-    return branch(s);
-  });
+  home.append(el('h2', 'Spaces'), tree, el('p', c.account, 'meta'));
+  void list<Space>(tree, '/spaces', {}, showSpace);
   if (focus) search.focus();
 }
 
@@ -168,14 +251,16 @@ function showPage(page: Page, index?: number) {
   c.recent = [{ id: page.id, title: page.title }, ...c.recent.filter(p => p.id !== page.id)].slice(0, 10);
   navigate();
   const crumbs = el('div', '', 'crumbs');
-  crumbs.append(button(page.space.name, browse, 'plain'));
+  crumbs.append(button(page.space.name, browse, 'plain'), star(page.space));
   for (const a of page.ancestors) crumbs.append(' / ', button(a.title, () => open({ id: a.id }), 'plain'));
   const article = documentView(page.html, page.snapshot);
   const external = button('Open in Confluence', () => host.openUrl(page.url), 'plain');
   const refresh = button('Refresh', () => open({ id: page.id }), 'plain end');
   const meta = row(el('span', `Version ${page.version}`), external, refresh);
   meta.classList.add('meta');
-  main.append(crumbs, el('h1', page.title), meta, article);
+  const title = el('div', '', 'item');
+  title.append(el('h1', page.title, 'wide'), star({ id: page.id, title: page.title }));
+  main.append(crumbs, title, meta, article);
   footer.append(button('Add page to chat', () => shareDialog(page, article, 'share')),
     button('Ask agent to edit', () => shareDialog(page, article, 'edit'), 'primary'));
   reading = { page, article };

@@ -12,10 +12,12 @@ If you received a packaged build, select `dist/openchamber-confluence/` or `dist
 
 ## Read and discuss
 
-- Expand a space, then a page's disclosure arrow. **Load more** advances that list. Search across spaces or choose a loaded space; load more spaces to extend the scope selector. Recent pages and history fetch the current published version when opened. Page-ID and `/display/SPACE/Title` links stay in the reader. **Open in Confluence** uses the host's browser preference.
+- Expand a space, then a page's disclosure arrow. **Load more** advances that list. Recent pages and history fetch the current published version when opened. Page-ID and `/display/SPACE/Title` links stay in the reader. **Open in Confluence** uses the host's browser preference.
+- **Search** with **All spaces** selected: enter a space name, space key or page text and press Enter or **Find**. Matching spaces appear above pages. Expand a result to browse it, or choose a space from the scope menu to search just its pages. The menu includes favorites, loaded spaces and spaces found by search.
+- Select **☆** beside a space or page in the tree, results or reader. Open **Favorites** to expand saved spaces and revisit saved pages. Select **★** to remove a bookmark. Favorites stay on this device and do not change your Confluence favorites.
 - Select text and click **Comment on selection**. Add a private note to the draft. Repeat to collect annotations. This never posts a Confluence comment.
-- **Add page to chat** shows the text to be shared. Sections include subordinate headings. Long pages default to a section; explicitly choose the entire page for labeled, ordered insertions of at most 16,000 characters each. **Resume** continues at the first unacknowledged part. Check your draft before sending.
-- The first share asks permission. **No** leaves the draft unchanged. **Yes, don't show again** remembers consent for this connection. Reset it in the panel's **Settings**, or enable **Always ask before sharing** in the extension's settings. Every insertion requires a user action. Only pressing Send submits the draft.
+- **Add page to chat** previews the selected page or section. **Add to draft** confirms the preview in one step. **Cancel** leaves the draft unchanged. Only pressing **Send** submits the draft to your AI provider. Sections include subordinate headings. Long pages default to a section; explicitly choose the entire page for labeled, ordered insertions of at most 16,000 characters each. **Resume** continues at the first unacknowledged part.
+- Annotations and edit requests have a separate confirmation. **No** leaves the draft unchanged. **Yes, don't show again** remembers consent for this connection. Reset it in the panel's **Settings**, or enable **Always confirm annotations and edit requests** in the extension's settings.
 
 ## Review and publish
 
@@ -35,6 +37,8 @@ The service rereads the published page, including its storage and destination, t
 ### Privacy and storage
 
 Browsing and searching go only through the local extension to the configured site. The service uses an authenticated loopback listener. It reads the PAT through the host's `readSettings()`; it never gives the token to the panel, composer or agent. Only the simulator can use HTTP, with a disposable port-bound loopback credential. Redirects are refused. The service keeps token fingerprints pinned to destination hashes across restarts. It stores consent, the active identity and up to ten recent page IDs and titles in the extension's private data folder. Changing the connection clears remembered sharing and recent references.
+
+Favorites store only space keys and names or page IDs and titles, grouped by site and account. They survive restarts and reconnects. If the site supplies only a display name, a new token starts a separate list. Saved labels can remain after permissions change. Opening a page or expanding a space checks current access.
 
 Page snapshots and publication authority live in service memory. Requests expire after 30 minutes or earlier on service restart, idle shutdown (10 minutes), eviction or connection change. A lost snapshot requires a fresh request. The extension cannot read the chat transcript; it receives the single reply you choose. Drafts may persist locally. Sent text can reach your configured AI provider and enabled routing or classification services. Share only allowed content. A draft can contain earlier annotations or pasted text; inspect all of it.
 
@@ -70,7 +74,7 @@ npm run demo
 
 Tested on macOS with OpenChamber **2.12.1**, its pinned OpenCode 2.6.7, Chrome 159.0.8154.113, Node 24.16.0 and Bun 1.5.0. The host ran the built extension with the synthetic Data Center fixture. The minimum host 2.11.1 was not used for acceptance.
 
-In the source checkout: [Changes](test-results/changes.png), [Preview](test-results/preview.png), [Original](test-results/original.png), [publication](test-results/published.png), [blocked conflict](test-results/conflict.png) and [request counts](test-results/summary.json). The discard and publication counts are cumulative for the first guide. The fixture resets before the conflict and again before the large reply and child creation.
+In the source checkout: [Search](test-results/search.png), [Favorites](test-results/favorites.png), [Add page to chat](test-results/share.png), [Changes](test-results/changes.png), [Preview](test-results/preview.png), [Original](test-results/original.png), [publication](test-results/published.png), [blocked conflict](test-results/conflict.png) and [request counts](test-results/summary.json). The discard and publication counts are cumulative for the first guide. The fixture resets before the conflict and again before the large reply and child creation.
 
 ## Work-laptop checklist (separate, unverified)
 
